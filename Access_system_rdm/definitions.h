@@ -1,0 +1,70 @@
+#ifndef definitions.h
+#define definitions_h
+/*
+  ACCESS SYSTEM, TECNM ITV CPA 2023.\
+
+Structure explanation:
+A general ino file that describes the flow of the program, that also indicates the build
+a bitmap.h file for all screen output, a headers.h for all the functions, 
+and a general definitions.h file for global variables and library includes
+  
+*/
+
+// system FLAGS
+bool def_scr_trig;
+bool Access_granted_scr_trig;
+bool Access_denied_scr_trig;
+bool def_scr_state;
+bool WifiAvailable;
+bool WifiAvailable_scr;
+bool button_trig = false;
+bool rdm_isr_trigger = false;
+byte FB_Add_sync;
+
+// rdm
+#include <SoftwareSerial.h>
+#include <arduino.h>
+#define RX_PIN 4
+#define TX_PIN 34 // Pin not used, check documentation.
+#define ISR_PINJ2 2
+#define BUFFER_SIZE 11
+#define DATA_TAG_SIZE 8
+const int BEGIN_DATA = 51;  // ASCII 3
+const int END_DATA = 32; // ASCII space
+
+// OLED
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <SPI.h>
+#define SCREEN_WIDTH 128 // OLED display width, in pixels
+#define SCREEN_HEIGHT 64
+#define OLED_RESET     -1
+#define SCREEN_ADDRESS 0x3C
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+
+// SD Card reader
+#include <FS.h>
+#include <SD.h>
+#include <SPI.h>
+File IDdatabase;
+File IDdatabase_copy;
+int existentIDs;
+
+// rdm variables
+SoftwareSerial ssrfid(RX_PIN, TX_PIN);
+byte reading_buffer [BUFFER_SIZE];
+int buffer_index = 0;
+
+#define BUTTON_PIN 27
+#define BUZZER_PIN 15
+bool call_extract_tag = false;
+
+
+unsigned long isr_time = 0;
+unsigned long last_isr_time = 0;
+unsigned long button_time = 0;
+unsigned long last_button_time = 0;
+
+
+#endif
