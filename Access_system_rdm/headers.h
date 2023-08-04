@@ -3,6 +3,10 @@
 /*
   ACCESS SYSTEM, TECNM ITV CPA 2023.
 */
+#include "C:\Users\caser\Documents\GitHub\Access-system-rdm\Access_system_rdm\definitions.h"
+#include "C:\Users\caser\Documents\GitHub\Access-system-rdm\Access_system_rdm\bitmaps.h"
+#include "C:\Users\caser\Documents\GitHub\Access-system-rdm\Access_system_rdm\Credentials.h"
+
 void def_scr() {
   if (def_scr_state)
     return;
@@ -46,13 +50,28 @@ void IRAM_ATTR rdmISR() {  //INTERRUPTION AND ERROR HANDLING--------------------
   rdm_isr_trigger = true;
 }
 
-void IRAM_ATTR buttonisr() {
+/*void IRAM_ATTR buttonisr() { prototype for add function. 
   button_time = millis();
   if (button_time - last_button_time > 250) {
     button_trig = !button_trig;
     last_button_time = button_time;
     if (button_trig)
       FB_Add_sync++;
+  }
+}*/
+
+void IRAM_ATTR button1isr() {
+  button_time1 = millis();
+  if (button_time1 - last_button_time1 > 250) {
+    button_trig1 = true;
+    last_button_time1 = button_time1;
+  }
+}
+void IRAM_ATTR button2isr() {
+  button_time2 = millis();
+  if (button_time2 - last_button_time2 > 250) {
+    button_trig2 = true;
+    last_button_time2 = button_time2;
   }
 }
 
@@ -89,216 +108,298 @@ void  IDextracter() {
   }
 }
 
-//ALL SD RELATED, FINDING/ADDING/REGISTERS*---------------------------
-void IDs_in_database() {
-  existentIDs = 0;
-  if (!IDdatabase) {
-    Serial.println("Failed to open data.txt");
+/*--------------------------------------------------------- DEBUG
+void listDir(fs::FS& fs, const char* dirname, uint8_t levels) {
+  Serial.printf("Listing directory: %s\r\n", dirname);
+
+  File root = fs.open(dirname);
+  if (!root) {
+    Serial.println("- failed to open directory");
     return;
   }
-  existentIDs = IDdatabase.size() / 8;
-}
-int resultado_comparacion (int SD_searching_index) {
-  IDdatabase.seek(SD_searching_index * 8);
-  int coincidencias = 0;
-  byte IDSD [8];
-  // read data
-  for (int i = 0; i < 8 ; i++, coincidencias++) {
-    IDSD[i] = IDdatabase.read();
-    if (IDSD[i] != reading_buffer[i + 2]) {
-      if (IDSD[i] > reading_buffer[i + 2]) {
-        return 2; //tarjeta a leer menor que el valor del idx en SD actual
-      } else {
-        return 3; //tarjeta a leer mayor que el valor del idx en SD actual
+  if (!root.isDirectory()) {
+    Serial.println(" - not a directory");
+    return;
+  }
+
+  File file = root.openNextFile();
+  while (file) {
+    if (file.isDirectory()) {
+      Serial.print("  DIR : ");
+      Serial.println(file.name());
+      if (levels) {
+        listDir(fs, file.path(), levels - 1);
       }
-      break; //could be return
+    } else {
+      Serial.print("  FILE: ");
+      Serial.print(file.name());
+      Serial.print("\tSIZE: ");
+      Serial.println(file.size());
     }
+    file = root.openNextFile();
   }
-  if (coincidencias == 8) {
-    return 1; //bingo cabrones
-  }
-  return -1;
 }
 
-int FindID(int startSDidxval, int endSDidxval) {
+void readFile(fs::FS& fs, const char* path) {
+  Serial.printf("Reading file: %s\r\n", path);
+
+  File file = fs.open(path);
+  if (!file || file.isDirectory()) {
+    Serial.println("- failed to open file for reading");
+    file.close();
+    return;
+  }
+
+  Serial.println("- read from file:");
+  while (file.available()) {
+    Serial.write(file.read());
+  }
+  file.close();
+}
+//--------------------------------------------------------- DEBUG*/
+
+int deleteFile(fs::FS& fs, const char* path) {
+  Serial.printf("Deleting file: %s\r\n", path);
+  if (fs.remove(path)) {
+    Serial.println("- file deleted");
+    return 1;
+  } else {
+    Serial.println("- delete failed");
+    return -1;
+  }
+}
+
+int IDs_in_database() {  // -1 failed to open file for reading  1 OK
+  File IDs_in_database_File = SPIFFS.open("/IDs.txt", FILE_READ);
+  if (!IDs_in_database_File || IDs_in_database_File.isDirectory()) {
+    Serial.println("- failed to open file for reading IDs_in_database()");
+    return -1;
+  }
+  ExistentIDs = IDs_in_database_File.size() / DATA_TAG_SIZE;
+  IDs_in_database_File.close();
+  return 1;
+}
+
+int ID_Comparator(int SD_searching_index, byte* Comparedbuffer, byte handshake) {  //works ONLY with the readed card, (might fix.) -1 failed to open file for reading
+  //all this  opening and closing bs might be slow af. can upgrade timers by not opening and closing files each time you compare. (pending)
+  File file = SPIFFS.open("/IDs.txt", FILE_READ);
+  if (!file || file.isDirectory()) {
+    Serial.println("- failed to open file for reading ID_Comparator ");
+    return -1;
+  }
+
+  file.seek(SD_searching_index * DATA_TAG_SIZE);
+  int coincidencias = 0;
+  byte IDSD[DATA_TAG_SIZE];  // ID from the offline DB, doesnt include handshake bytes.
+  for (int i = 0; i < DATA_TAG_SIZE; i++, coincidencias++) {
+    IDSD[i] = file.read();
+    if (IDSD[i] == Comparedbuffer[i + handshake])
+      continue;
+    if (IDSD[i] > Comparedbuffer[i + handshake]) {
+      file.close();
+      return 2;  // Card being compared is smaller than the one in SD.
+    }
+    file.close();
+    return 3;  // Card being compared is larger than the one in SD.
+  }
+  file.close();
+  if (coincidencias == 8) {
+    return 1;  //Successful match.
+  }
+  return -2;  //General error.
+}
+
+int SD_BinSearch_EX(int startSDidxval, int endSDidxval, byte* Comparedbuffer, byte handshake) {  //used for fast finding.
   if (startSDidxval > endSDidxval) {
-    return -1; //not found
+    return -1;  //not found
   }
   int middle = (startSDidxval + endSDidxval) / 2;
-  if (resultado_comparacion(middle) == 1) {
+  if (ID_Comparator(middle, Comparedbuffer, handshake) == 1) {
     return middle;
   }
-  if (resultado_comparacion(middle) == 2) {
-    return FindID(startSDidxval, middle - 1);
+  if (ID_Comparator(middle, Comparedbuffer, handshake) == 2) {
+    return SD_BinSearch_EX(startSDidxval, middle - 1, Comparedbuffer, handshake);
   }
-  if (resultado_comparacion(middle) == 3) {
-    return FindID(middle + 1, endSDidxval);
+  if (ID_Comparator(middle, Comparedbuffer, handshake) == 3) {
+    return SD_BinSearch_EX(middle + 1, endSDidxval, Comparedbuffer, handshake);
   }
-  //return -1;
+  return -1;  //not found
 }
 
-int AddID() {
-  int newtotalcards;
-  int overflowFix;
-  IDdatabase = SD.open("/IDs.txt", FILE_READ, "UTF-8");
-  if (!IDdatabase) {
-    Serial.println("Failed to open data.txt");
-    Error_found(-102);
-  }
-  IDs_in_database();
-  newtotalcards = existentIDs + 1 ;
-  int sortingarray[newtotalcards] ;
-  for (int i = 0; i < newtotalcards; i++) {
-    sortingarray[i] = i;
-  }
-  for (int i = 0, comparacion = 0; i < existentIDs; i++) {
-    comparacion = resultado_comparacion(i);
-    if (comparacion == 1) {
-      Serial.println("This is an error message bc the card is already in the system");
-      return -1;
-    }
-    if (comparacion == 3) {
-      continue;
-    }
-    if (comparacion == 2) {
-      for (int j = i; j < existentIDs;  j++) {
-        sortingarray[j]++;
-        sortingarray[existentIDs]--;
-      }
-      break;
-    }
-  }
-  int strange_value = sortingarray[existentIDs];
-  char ordered_ID_buffer[100];
-  int current_position = 0;
-  int last_writing_position = 0;
-  // SD.remove("/ID_copy.txt");
-  IDdatabase.seek(current_position);
-  for (int gen = 0, spec = 0; gen < existentIDs + 1; gen++, spec++) {
-    Serial.println(gen);
-    Serial.println(spec);
-    if (spec == 10) {
-      current_position = IDdatabase.position();
-      int num_elements = (last_writing_position < 99) ? (100 - last_writing_position - 1) : 0;
-      memset(&ordered_ID_buffer[last_writing_position + 1], 0, num_elements * sizeof(char));
+// Returns element closest to target in arr[]----------------------------
 
-      IDdatabase.close();
-      IDdatabase_copy = SD.open("/ID_copy.txt", FILE_APPEND, "ANSI");
-      IDdatabase_copy.print(String(ordered_ID_buffer));
-      IDdatabase_copy.close();
+int SD_BinSearch_APROX(int ExistentIDs, byte* Comparedbuffer, byte handshake, bool& perfectMatch) {  //used for adding and deleting IDs
+  perfectMatch = false;
 
-      IDdatabase = SD.open("/IDs.txt", FILE_READ, "ANSI");
-      if (!IDdatabase) {
-        Serial.println("Failed to open data.txt");
-        Error_found(-102);
-      }
+  //left-side case
+  int LoLimtest = ID_Comparator(0, Comparedbuffer, handshake);
+  if (LoLimtest == 1) {
+    perfectMatch = true;
+    return 0;
+  }
+  if (LoLimtest == 2)
+    return 0;
 
-      memset(ordered_ID_buffer, 0, sizeof(ordered_ID_buffer));
-      spec = 0;
-      IDdatabase.seek(current_position);
-      Serial.println(current_position);
+  //right-side case
+  int UPLimtest = ID_Comparator(ExistentIDs - 1, Comparedbuffer, handshake);
+  if (UPLimtest == 1) {
+    perfectMatch = true;
+    return ExistentIDs - 1;
+  }
+  if (UPLimtest == 3)
+    return ExistentIDs;
+
+  // Doing Aproximated binary search
+  int i = 0, j = ExistentIDs, mid = 0;
+  while (i < j) {
+    mid = (i + j) / 2;
+
+    if (ID_Comparator(mid, Comparedbuffer, handshake) == 1) {
+      perfectMatch = true;
+      return mid;
     }
-    for (int i = 0; i < 8 && gen != strange_value ; i++) {
-      ordered_ID_buffer[(spec * 8) + i] = IDdatabase.read();
-      last_writing_position = (spec * 8) + i;
+
+    /* If target is less than array element,then search in left */
+    if (ID_Comparator(mid, Comparedbuffer, handshake) == 2) {
+
+      // If target is greater than previous, return closest place
+      if (mid > 0 && (ID_Comparator((mid - 1), Comparedbuffer, handshake) == 3))
+        return mid;
+      j = mid;
     }
-    for (int i = 0; i < 8 && gen == strange_value ; i++) {
-      ordered_ID_buffer[(spec * 8) + i] = reading_buffer[i + 2];
-      last_writing_position = (spec * 8) + i;
+    /* Repeat for left half */
+
+    // If target is greater than mid and next, return closes place
+    else {
+      if (mid < ExistentIDs - 1 && (ID_Comparator((mid + 1), Comparedbuffer, handshake) == 2))
+        return mid + 1;
+      // update i
+      i = mid + 1;
     }
   }
-
-  IDdatabase.close();
-  Serial.println(String(ordered_ID_buffer));
-  int num_elements = (last_writing_position < 99) ? (100 - last_writing_position - 1) : 0;
-  memset(&ordered_ID_buffer[last_writing_position + 1], 0, num_elements * sizeof(char));
-  IDdatabase_copy = SD.open("/ID_copy.txt", FILE_APPEND, "ANSI");
-  IDdatabase_copy.print(String(ordered_ID_buffer));
-  IDdatabase_copy.close();
-  SD.remove("/IDs.txt");
-  SD.rename("/ID_copy.txt", "/IDs.txt");
+  // Only single element left after search
+  perfectMatch = (ID_Comparator(mid, Comparedbuffer, handshake) == 1) ? true : false;
+  return mid;
 }
 
-int EraseID() {
-  int newtotalcards;
-  int jumper;
-  IDdatabase = SD.open("/IDs.txt", FILE_READ, "UTF-8");
-  if (!IDdatabase) {
-    Serial.println("Failed to open data.txt");
-    return -1;
+// -------------------------------------------------------------
+
+int AddorDel_OfflineDB(bool mode) {  //add 1 del 0
+  bool perfectMatch;
+  String ordered_ID_buffer;
+  int IDcounter = 0;
+  int ADDidx;
+  int LastPosition;
+  if (IDs_in_database() == -1) {
+    Serial.println("error in IDs_in_database() AddID_to_OfflineDB()");
+    return -11;  //error in IDs_in_database()
   }
-  IDs_in_database();
-  int strange_value = FindID(0, existentIDs); // add values to make function work
-  if (strange_value == -1) {
-    Serial.println("This is an error message bc the card is NOT in the system");
-    return -1;
-  }
-  Serial.println(existentIDs);
-  Serial.println(strange_value);
-  char ordered_ID_buffer[100];
-  int current_position = 0;
-  int last_writing_position = 0;
-  // SD.remove("/ID_copy.txt");
-  IDdatabase.seek(0);
-  for (int gen = 0, spec = 0; gen < existentIDs; gen++, spec++) {
-    Serial.println(gen);
-    Serial.println(spec);
-    if (spec == 10) {
-      jumper = 0;
-      Serial.println(String(ordered_ID_buffer));
-      current_position = IDdatabase.position();
-      int num_elements = (last_writing_position < 99) ? (100 - last_writing_position - 1) : 0;
-      memset(&ordered_ID_buffer[last_writing_position + 1], 0, num_elements * sizeof(char));
+  ADDidx = SD_BinSearch_APROX(ExistentIDs, OfflineDB_Updater_buffer, 0, perfectMatch);
 
-      IDdatabase.close();
-      IDdatabase_copy = SD.open("/ID_copy.txt", FILE_APPEND, "ANSI");
-      Serial.println(String(ordered_ID_buffer));
-      IDdatabase_copy.print(String(ordered_ID_buffer));
-      IDdatabase_copy.close();
-
-      IDdatabase = SD.open("/IDs.txt", FILE_READ, "ANSI");
-      if (!IDdatabase) {
-        Serial.println("Failed to open data.txt");
-        return -1;
-      }
-
-      memset(ordered_ID_buffer, 0, sizeof(ordered_ID_buffer));
-      spec = 0;
-      IDdatabase.seek(current_position);
-      Serial.println(current_position);
+  Serial.println(SD_BinSearch_APROX(ExistentIDs, OfflineDB_Updater_buffer, 0, perfectMatch));
+  Serial.println(perfectMatch);
+  if (mode) {
+    Serial.println("AddID_to_OfflineDB");
+    if (perfectMatch) {
+      Serial.println("The card is already in the system AddID_to_OfflineDB()");
+      return -1;  //The card is already in the system
     }
-    if (gen == strange_value) {
-      jumper = -8;
-      for (int i = 0; i < 8; i++) {
-        IDdatabase.read();
-        last_writing_position = (spec * 8) + i;
-        Serial.println(last_writing_position);
-        Serial.println("**************-*--*-*----------------**********");
-      }
+    File file = SPIFFS.open("/IDs.txt", FILE_READ);
+    if (!file || file.isDirectory()) {
+      Serial.println("- failed to open file for reading  AddID_to_OfflineDB()");
+      return -13;  //failed to open file for reading
     }
-    if (gen != strange_value) {
-      for (int i = 0; i < 8 && gen != strange_value; i++) {
-        ordered_ID_buffer[((spec * 8) + i) + jumper] = IDdatabase.read();
-        last_writing_position = (spec * 8) + i;
-        Serial.println(last_writing_position);
-        for (byte j = 0; j < 100; j++) {
-          Serial.print(String(ordered_ID_buffer[j]));
+    IDcounter = 0;
+    while (file.available() != 0) {  // j represents the amount of chars until the end of the file.
+      while (ordered_ID_buffer.length() < 128 && file.available() != 0) {
+        if (IDcounter == ADDidx) {
+          for (int i = 0; i < 8; i++) {
+            ordered_ID_buffer += (char)OfflineDB_Updater_buffer[i];
+          }
         }
-        Serial.println();
-        Serial.println(String(ordered_ID_buffer));
+        for (int i = 0; i < 8; i++) {
+          ordered_ID_buffer += (char)file.read();
+        }
+        IDcounter++;
       }
+      // empty into new file here.
+      LastPosition = file.position();
+      file = SPIFFS.open("/IDs_copy.txt", FILE_APPEND);
+      if (!file) {
+        Serial.println("- failed to open file for appending   AddID_to_OfflineDB()");
+        return -14;  //failed to open file for appending
+      }
+      Serial.println(ordered_ID_buffer);
+      file.print(ordered_ID_buffer);
+      file.close();
+      file = SPIFFS.open("/IDs.txt", FILE_READ);
+      if (!file || file.isDirectory()) {
+        Serial.println("- failed to open file for reading  AddID_to_OfflineDB()");
+        return -13;  //failed to open file for reading
+      }
+      file.seek(LastPosition);
+      ordered_ID_buffer = "";
     }
+    file.close();
+    deleteFile(SPIFFS, "/IDs.txt");
+    //listDir(SPIFFS, "/", 0);
+    SPIFFS.rename("/IDs_copy.txt", "/IDs.txt");
+    /*listDir(SPIFFS, "/", 0);
+    readFile(SPIFFS, "/IDs.txt");
+    readFile(SPIFFS, "/IDs_copy.txt");*/
+    return 1;  // all OK
+
+  } else {  //Del from offlineDB-----------------------
+    Serial.println("Del from offlineDB");
+    if (perfectMatch == 0) {
+      Serial.println("The card is NOT in the system DEL_OfflineDB()");
+      return -2;  //The card is NOT in the system
+    }
+    File file = SPIFFS.open("/IDs.txt", FILE_READ);
+    if (!file || file.isDirectory()) {
+      Serial.println("- failed to open file for reading  AddID_to_OfflineDB()");
+      return -13;  //failed to open file for reading
+    }
+    IDcounter = 0;
+    while (file.available()) {  // j represents the amount of chars until the end of the file.
+      while (ordered_ID_buffer.length() < 128 && file.available() > 0) {
+        if (IDcounter == ADDidx) {  // for erasing a card.
+          byte ErasedCard[DATA_TAG_SIZE];
+          for (int i = 0; i < 8; i++)
+            ErasedCard[i] = (char)file.read();
+        }
+        for (int i = 0; i < 8; i++) {
+          ordered_ID_buffer += (char)file.read();
+        }
+        IDcounter++;
+      }
+      // empty into new file here.
+      LastPosition = file.position();
+      file = SPIFFS.open("/IDs_copy.txt", FILE_APPEND);
+      if (!file) {
+        Serial.println("- failed to open file for appending   AddID_to_OfflineDB()");
+        return -14;  //failed to open file for appending
+      }
+      Serial.println(ordered_ID_buffer);
+      file.print(ordered_ID_buffer);
+      file.close();
+      file = SPIFFS.open("/IDs.txt", FILE_READ);
+      if (!file || file.isDirectory()) {
+        Serial.println("- failed to open file for reading  AddID_to_OfflineDB()");
+        return -13;  //failed to open file for reading
+      }
+      file.seek(LastPosition);
+      ordered_ID_buffer = "";
+    }
+    file.close();
+    deleteFile(SPIFFS, "/IDs.txt");
+    //listDir(SPIFFS, "/", 0);
+    SPIFFS.rename("/IDs_copy.txt", "/IDs.txt");
+    /*listDir(SPIFFS, "/", 0);
+    readFile(SPIFFS, "/IDs.txt");
+    readFile(SPIFFS, "/IDs_copy.txt");*/
+    return 1;  // all OK
   }
-  IDdatabase.close();
-  Serial.println(String(ordered_ID_buffer));
-  int num_elements = (last_writing_position < 99) ? (100 - last_writing_position - 1) : 0;
-  memset(&ordered_ID_buffer[last_writing_position + 1], 0, num_elements * sizeof(char));
-  IDdatabase_copy = SD.open("/ID_copy.txt", FILE_APPEND, "ANSI");
-  IDdatabase_copy.print(String(ordered_ID_buffer));
-  IDdatabase_copy.close();
-  SD.remove("/IDs.txt");
-  SD.rename("/ID_copy.txt", "/IDs.txt");
-  return 1;
 }
 
 #endif

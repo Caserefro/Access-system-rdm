@@ -19,7 +19,7 @@ bool WifiAvailable;
 bool WifiAvailable_scr;
 bool button_trig = false;
 bool rdm_isr_trigger = false;
-byte FB_Add_sync;
+bool FB_sync;  
 
 // rdm
 #include <SoftwareSerial.h>
@@ -31,6 +31,13 @@ byte FB_Add_sync;
 #define DATA_TAG_SIZE 8
 const int BEGIN_DATA = 51;  // ASCII 3
 const int END_DATA = 32; // ASCII space
+
+// rdm variables
+SoftwareSerial ssrfid(RX_PIN, TX_PIN);
+byte reading_buffer [BUFFER_SIZE];
+byte OfflineDB_Updater_buffer[DATA_TAG_SIZE];
+int buffer_index = 0;
+bool call_extract_tag = false;
 
 // OLED
 #include <Wire.h>
@@ -45,26 +52,24 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
 // SD Card reader
 #include <FS.h>
-#include <SD.h>
-#include <SPI.h>
-File IDdatabase;
-File IDdatabase_copy;
-int existentIDs;
+#include <SPIFFS.h>
+#define FORMAT_SPIFFS_IF_FAILED true
 
-// rdm variables
-SoftwareSerial ssrfid(RX_PIN, TX_PIN);
-byte reading_buffer [BUFFER_SIZE];
-int buffer_index = 0;
+//interruptions and miscellaneus 
 
-#define BUTTON_PIN 27
+#define BUTTON_PIN1 17
+#define BUTTON_PIN2 23
 #define BUZZER_PIN 15
-bool call_extract_tag = false;
 
+bool button_trig1 = 0, button_trig2 = 0;
 
+unsigned long button_time1 = 0, button_time2 = 0;
+unsigned long last_button_time1 = 0, last_button_time2 = 0;
+
+int ExistentIDs;// instance of existentids present fix
 unsigned long isr_time = 0;
 unsigned long last_isr_time = 0;
-unsigned long button_time = 0;
-unsigned long last_button_time = 0;
+
 
 
 #endif
