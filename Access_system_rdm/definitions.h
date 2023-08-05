@@ -20,7 +20,7 @@ bool WifiAvailable_scr;
 bool button_trig = false;
 bool rdm_isr_trigger = false;
 bool FB_sync;  
-
+bool perfectMatch;
 // rdm
 #include <SoftwareSerial.h>
 #include <arduino.h>
@@ -59,7 +59,7 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
 #define BUTTON_PIN1 17
 #define BUTTON_PIN2 23
-#define BUZZER_PIN 15
+#define BUZZER_PIN 19
 
 bool button_trig1 = 0, button_trig2 = 0;
 

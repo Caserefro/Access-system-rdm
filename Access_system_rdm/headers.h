@@ -7,7 +7,28 @@
 #include "C:\Users\caser\Documents\GitHub\Access-system-rdm\Access_system_rdm\bitmaps.h"
 #include "C:\Users\caser\Documents\GitHub\Access-system-rdm\Access_system_rdm\Credentials.h"
 
-void def_scr() {
+//Prototypes----------------------------
+void def_scr();  //working? redo pending 
+void Access_granted_scr(); //working? redo pending 
+void Access_denied_scr();  //working? redo pending 
+void IRAM_ATTR rdmISR();  //working 
+void IRAM_ATTR button1isr();  //working 
+void IRAM_ATTR button2isr();  //working 
+void IsError(int error_code); //working? 
+void IDextracter(int mode);  //working 
+int deleteFile(fs::FS& fs, const char* path); //working 
+int IDs_in_database(); //working 
+int ID_Comparator(int SD_searching_index, byte* Comparedbuffer, byte handshake); //working 
+int SD_BinSearch_EX(int startSDidxval, int endSDidxval, byte* Comparedbuffer, byte handshake); //working 
+int SD_BinSearch_APROX(int ExistentIDs, byte* Comparedbuffer, byte handshake, bool& perfectMatch); //working 
+int AddorDel_OfflineDB(bool mode); //working 
+/* debug functions 
+void listDir(fs::FS& fs, const char* dirname, uint8_t levels)
+void readFile(fs::FS& fs, const char* path)
+*/
+//Prototypes--END----------------------------
+
+void def_scr() {  //default screen, may become an animation, but idk
   if (def_scr_state)
     return;
   display.clearDisplay();
@@ -75,34 +96,45 @@ void IRAM_ATTR button2isr() {
   }
 }
 
-void Error_found(int error_code) {
-  for (;;) {
-    Serial.print("Error code:"); Serial.print(error_code);
-    Serial.print("Reinicie el equipo, y cheque la documentacion para mas informacion.");
-    delay(5000);//agregar pantalla de error en UI.
+void IsError(int ResponseCode) {
+  if (ResponseCode < 0) {
+    Serial.print("An error has occurred. Code:");
+    Serial.print(ResponseCode);
+    delay(5000);
+  }
+  if (ResponseCode < -99) {
+    for (;;) {
+      Serial.print("A fatal error has occured. Code:");
+      Serial.print(ResponseCode);
+      Serial.print("Reinicie el equipo, y cheque la documentacion para mas informacion.");
+      delay(5000);
+      //agregar pantalla de error en UI.
+    }
   }
 }
-
 /*
-  Documentation not yet written, therefore here's  a brief explanation of how error codes are supposed to work.
+  Documentation not yet written, therefore here's  a brief explanation of how error codes are supposed***** to work.
   -1 to -100 are reserved for program errors
   -101 to -200 are for Hardware problems
   -400 to -500 are for web/red error
 */
 
-void  IDextracter() {
+void IDextracter(int mode) {
   buffer_index = 0;
   for (;;) {
     int ssvalue = ssrfid.read();
-    if (ssvalue == -1) {
+    if (ssvalue == -1)
       continue;
-    }
 
     reading_buffer[buffer_index++] = ssvalue;
 
     if (ssvalue == END_DATA) {
       rdm_isr_trigger = false;
       buffer_index = 0;
+      if (mode == 1) {
+        for (int i = 2; i < 10; i++)
+          reading_buffer[i - 2] = OfflineDB_Updater_buffer[i];
+      }
       return;
     }
   }
@@ -173,6 +205,7 @@ int IDs_in_database() {  // -1 failed to open file for reading  1 OK
   File IDs_in_database_File = SPIFFS.open("/IDs.txt", FILE_READ);
   if (!IDs_in_database_File || IDs_in_database_File.isDirectory()) {
     Serial.println("- failed to open file for reading IDs_in_database()");
+    IsError(-102);
     return -1;
   }
   ExistentIDs = IDs_in_database_File.size() / DATA_TAG_SIZE;
@@ -185,6 +218,7 @@ int ID_Comparator(int SD_searching_index, byte* Comparedbuffer, byte handshake) 
   File file = SPIFFS.open("/IDs.txt", FILE_READ);
   if (!file || file.isDirectory()) {
     Serial.println("- failed to open file for reading ID_Comparator ");
+    IsError(-102);
     return -1;
   }
 
@@ -285,15 +319,11 @@ int SD_BinSearch_APROX(int ExistentIDs, byte* Comparedbuffer, byte handshake, bo
 // -------------------------------------------------------------
 
 int AddorDel_OfflineDB(bool mode) {  //add 1 del 0
-  bool perfectMatch;
   String ordered_ID_buffer;
   int IDcounter = 0;
   int ADDidx;
   int LastPosition;
-  if (IDs_in_database() == -1) {
-    Serial.println("error in IDs_in_database() AddID_to_OfflineDB()");
-    return -11;  //error in IDs_in_database()
-  }
+  IDs_in_database();
   ADDidx = SD_BinSearch_APROX(ExistentIDs, OfflineDB_Updater_buffer, 0, perfectMatch);
 
   Serial.println(SD_BinSearch_APROX(ExistentIDs, OfflineDB_Updater_buffer, 0, perfectMatch));
@@ -343,7 +373,8 @@ int AddorDel_OfflineDB(bool mode) {  //add 1 del 0
     file.close();
     deleteFile(SPIFFS, "/IDs.txt");
     //listDir(SPIFFS, "/", 0);
-    SPIFFS.rename("/IDs_copy.txt", "/IDs.txt");
+    if(!SPIFFS.rename("/IDs_copy.txt", "/IDs.txt"))
+      return -15;
     /*listDir(SPIFFS, "/", 0);
     readFile(SPIFFS, "/IDs.txt");
     readFile(SPIFFS, "/IDs_copy.txt");*/
@@ -394,7 +425,8 @@ int AddorDel_OfflineDB(bool mode) {  //add 1 del 0
     file.close();
     deleteFile(SPIFFS, "/IDs.txt");
     //listDir(SPIFFS, "/", 0);
-    SPIFFS.rename("/IDs_copy.txt", "/IDs.txt");
+    if(!SPIFFS.rename("/IDs_copy.txt", "/IDs.txt"))
+      return -15;
     /*listDir(SPIFFS, "/", 0);
     readFile(SPIFFS, "/IDs.txt");
     readFile(SPIFFS, "/IDs_copy.txt");*/

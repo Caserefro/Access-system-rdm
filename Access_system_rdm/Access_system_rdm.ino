@@ -2,38 +2,39 @@
 
 void setup() {  //SETUP---------------------------------------------------------------------------------
   Serial.begin(115200);
-  if (!SPIFFS.begin(FORMAT_SPIFFS_IF_FAILED)) {
-    Serial.println("SPIFFS Mount Failed");
-    return;
-  }
 
   pinMode(ISR_PINJ2, INPUT);
   attachInterrupt(ISR_PINJ2, rdmISR, RISING);
-
   pinMode(BUTTON_PIN1, INPUT);
   pinMode(BUTTON_PIN2, INPUT);
   attachInterrupt(BUTTON_PIN1, button1isr, RISING);  //to be - damper
   attachInterrupt(BUTTON_PIN2, button2isr, RISING);  //to be - updater
-
+  delay(100);
   pinMode(BUZZER_PIN, OUTPUT);
   ssrfid.begin(9600);
   ssrfid.listen();
 
+  if (!SPIFFS.begin(FORMAT_SPIFFS_IF_FAILED)) {
+    Serial.println("SPIFFS Mount Failed");
+    return;
+  }
   //debug
   deleteFile(SPIFFS, "/IDs.txt");
   deleteFile(SPIFFS, "/IDs_copy.txt");
   File ID_Offline_DataBase = SPIFFS.open("/IDs.txt", FILE_WRITE);
   if (!ID_Offline_DataBase) {
     Serial.println("- failed to open file for writing");
+    IsError(-102);
     return;
   }
   ID_Offline_DataBase.print("0020000100200002002000030020000400200005002000060020000700200008002000090023435A003677D10046F7920046F7930047F7940047F79500489BA400489CA400489FFF0048CBF4008F4E3300D0447A00BB3CFBFFFFFFFF");
   ID_Offline_DataBase.close();
   //debug
+  IDs_in_database();
 
   if (!display.begin(SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS)) {
     Serial.println(F("SSD1306 allocation failed"));
-    Error_found(-104);
+    IsError(-101);
   }
   // Clear the display buffer.
   display.clearDisplay();
@@ -42,28 +43,25 @@ void setup() {  //SETUP---------------------------------------------------------
 
 void loop() {  //LOOP-----------------------------------------------------------------------------------------------------------
   if (button_trig1) {
-    Serial.println(AddorDel_OfflineDB(0));
+    //Serial.println(AddorDel_OfflineDB(0));
     button_trig1 = false;
   }
   if (button_trig2) {
-    Serial.println(AddorDel_OfflineDB(1));
+    //Serial.println(AddorDel_OfflineDB(1));
     button_trig2 = false;
   }
   def_scr();
   if (rdm_isr_trigger) {
     //tone(15, 1200, 175);
-    IDextracter();
-    IDs_in_database();
+    IDextracter(0);
     for (int i = 0; i < 8; i++) {
       Serial.print(reading_buffer[i + 2]);
     }
-    Serial.print(ExistentIDs);
-    //Serial.print(FindID(0, ExistentIDs));
-    if (-1 > 0) {
-      Access_granted_scr();
-    } else {
-      Access_denied_scr();
-      delay(4000);
+    if(SD_BinSearch_EX(0, ExistentIDs, reading_buffer, 2)){
+    Access_granted_scr();
+    } else{
+    Access_denied_scr();
+    delay(4000); 
     }
   }
 }
