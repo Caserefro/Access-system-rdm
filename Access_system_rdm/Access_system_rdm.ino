@@ -39,6 +39,20 @@ void setup() {  //SETUP---------------------------------------------------------
   // Clear the display buffer.
   display.clearDisplay();
   display.setRotation(0);
+  // Connect to Wi-Fi
+  Serial.print("Connecting to ");
+  Serial.println("WIFI_SSID");
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println("");
+  Serial.println("WiFi connected.");
+  delay(100);
+  configTime(gmtOffset_sec, daylightOffset_sec, ntpServer);
+  getTime();
+  getLocalTime();
 }
 
 void loop() {  //LOOP-----------------------------------------------------------------------------------------------------------
@@ -57,11 +71,11 @@ void loop() {  //LOOP-----------------------------------------------------------
     for (int i = 0; i < 8; i++) {
       Serial.print(reading_buffer[i + 2]);
     }
-    if(SD_BinSearch_EX(0, ExistentIDs, reading_buffer, 2)){
-    Access_granted_scr();
-    } else{
-    Access_denied_scr();
-    delay(4000); 
+    if (SD_BinSearch_EX(0, ExistentIDs, reading_buffer, 2)) {
+      Access_granted_scr();
+    } else {
+      Access_denied_scr();
+      delay(4000);
     }
   }
 }
@@ -118,5 +132,12 @@ void loop() {  //LOOP-----------------------------------------------------------
   Esperar lectura (infinito)
   Tras lectura checar NC and name in FB, if empty, Delete from both online and Offline DB.
   If not empty do not delete.
+
+  Firebase to do
+  Check time and offline record maker 
+  Make function that syncs all cards (test, probably not in production)
+  make functions that add and delete IDs from the db, and also integrate those to the already existent ones
+  make registers in the web
+  make register cleaner in the web
 
 */

@@ -8,20 +8,23 @@
 #include "C:\Users\caser\Documents\GitHub\Access-system-rdm\Access_system_rdm\Credentials.h"
 
 //Prototypes----------------------------
-void def_scr();  //working? redo pending 
-void Access_granted_scr(); //working? redo pending 
-void Access_denied_scr();  //working? redo pending 
-void IRAM_ATTR rdmISR();  //working 
-void IRAM_ATTR button1isr();  //working 
-void IRAM_ATTR button2isr();  //working 
-void IsError(int error_code); //working? 
-void IDextracter(int mode);  //working 
-int deleteFile(fs::FS& fs, const char* path); //working 
-int IDs_in_database(); //working 
-int ID_Comparator(int SD_searching_index, byte* Comparedbuffer, byte handshake); //working 
-int SD_BinSearch_EX(int startSDidxval, int endSDidxval, byte* Comparedbuffer, byte handshake); //working 
-int SD_BinSearch_APROX(int ExistentIDs, byte* Comparedbuffer, byte handshake, bool& perfectMatch); //working 
-int AddorDel_OfflineDB(bool mode); //working 
+void def_scr();                                                                                     //working? redo pending
+void Access_granted_scr();                                                                          //working? redo pending
+void Access_denied_scr();                                                                           //working? redo pending
+void IRAM_ATTR rdmISR();                                                                            //working
+void IRAM_ATTR button1isr();                                                                        //working
+void IRAM_ATTR button2isr();                                                                        //working
+void IsError(int error_code);                                                                       //working?
+void IDextracter(int mode);                                                                         //working
+int deleteFile(fs::FS& fs, const char* path);                                                       //working
+int IDs_in_database();                                                                              //working
+int ID_Comparator(int SD_searching_index, byte* Comparedbuffer, byte handshake);                    //working
+int SD_BinSearch_EX(int startSDidxval, int endSDidxval, byte* Comparedbuffer, byte handshake);      //working
+int SD_BinSearch_APROX(int ExistentIDs, byte* Comparedbuffer, byte handshake, bool& perfectMatch);  //working
+int AddorDel_OfflineDB(bool mode);                                                                  //working
+int registermaker(int registercode);
+void getTime();
+String getLocalTime();
 /* debug functions 
 void listDir(fs::FS& fs, const char* dirname, uint8_t levels)
 void readFile(fs::FS& fs, const char* path)
@@ -373,7 +376,7 @@ int AddorDel_OfflineDB(bool mode) {  //add 1 del 0
     file.close();
     deleteFile(SPIFFS, "/IDs.txt");
     //listDir(SPIFFS, "/", 0);
-    if(!SPIFFS.rename("/IDs_copy.txt", "/IDs.txt"))
+    if (!SPIFFS.rename("/IDs_copy.txt", "/IDs.txt"))
       return -15;
     /*listDir(SPIFFS, "/", 0);
     readFile(SPIFFS, "/IDs.txt");
@@ -425,13 +428,68 @@ int AddorDel_OfflineDB(bool mode) {  //add 1 del 0
     file.close();
     deleteFile(SPIFFS, "/IDs.txt");
     //listDir(SPIFFS, "/", 0);
-    if(!SPIFFS.rename("/IDs_copy.txt", "/IDs.txt"))
+    if (!SPIFFS.rename("/IDs_copy.txt", "/IDs.txt"))
       return -15;
     /*listDir(SPIFFS, "/", 0);
     readFile(SPIFFS, "/IDs.txt");
     readFile(SPIFFS, "/IDs_copy.txt");*/
     return 1;  // all OK
   }
+}
+
+void getTime() {
+  struct tm timeinfo;
+  if (!getLocalTime(&timeinfo)) {
+    Serial.println("Failed to obtain time");
+    TimeVerifier--;
+    return;
+  }
+  strftime(WebYear, 5, "%B", &timeinfo);
+  strftime(WebDayofMonth, 15, "%d", &timeinfo);
+  strftime(WebWeekday, 10, "%A", &timeinfo);
+  strftime(WebTimeHour, 3, "%H", &timeinfo);
+  strftime(WebTimeMinute, 3, "%M", &timeinfo);
+  strftime(WebTimeSecond, 3, "%S", &timeinfo);
+  LocalMilis = millis();
+  TimeVerifier++;
+  for (int i = 0; i < 10; i++) {
+    Weekdaystr += WebWeekday[i];
+  }
+  for (int i = 0; i < 15; i++) {
+    DayofMonthstr += WebDayofMonth[i];
+  }
+  for (int i = 0; i < 5; i++) {
+    Yearstr += WebYear[i];
+  }
+  return;
+}
+
+String getLocalTime() {  // Problems with network faults (looks like it gets stuck(kinda rare tho))
+  if (TimeVerifier < -3) {
+    //call for Internetavailable()?
+    return "no internet available at the time";
+  }
+  if (TimeVerifier < 0) {
+    delay(100);
+    configTime(gmtOffset_sec, daylightOffset_sec, ntpServer);
+    getTime();
+  }
+  if (TimeVerifier < 0) {
+    return getLocalTime();
+  }
+
+  int WebtimeI = 0, Stime = 0, h = 0, m = 0;
+  WebtimeI = (millis() - LocalMilis) / 1000;
+  Stime = atoi(WebTimeHour) * 3600 + atoi(WebTimeMinute) * 60 + atoi(WebTimeSecond) + WebtimeI;
+  if (Stime >= 3600) {
+    h = Stime / 3600;
+    Stime -= h * 3600;
+  }
+  if (Stime >= 60) {
+    m = Stime / 60;
+    Stime -= m * 60;
+  }
+  return String(h) + ":" + String(m);
 }
 
 #endif
