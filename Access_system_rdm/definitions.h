@@ -34,8 +34,8 @@ const int END_DATA = 32;    // ASCII space
 
 // rdm variables
 SoftwareSerial ssrfid(RX_PIN, TX_PIN);
-byte reading_buffer[BUFFER_SIZE];
-byte OfflineDB_Updater_buffer[DATA_TAG_SIZE];
+char reading_buffer[BUFFER_SIZE];
+char OfflineDB_Updater_buffer[DATA_TAG_SIZE];
 int buffer_index = 0;
 bool call_extract_tag = false;
 

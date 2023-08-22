@@ -216,7 +216,7 @@ int IDs_in_database() {  // -1 failed to open file for reading  1 OK
   return 1;
 }
 
-int ID_Comparator(int SD_searching_index, byte* Comparedbuffer, byte handshake) {  //works ONLY with the readed card, (might fix.) -1 failed to open file for reading
+int ID_Comparator(int SD_searching_index, char* Comparedbuffer, byte handshake) {  //works ONLY with the readed card, (might fix.) -1 failed to open file for reading
   //all this  opening and closing bs might be slow af. can upgrade timers by not opening and closing files each time you compare. (pending)
   File file = SPIFFS.open("/IDs.txt", FILE_READ);
   if (!file || file.isDirectory()) {
@@ -227,7 +227,7 @@ int ID_Comparator(int SD_searching_index, byte* Comparedbuffer, byte handshake) 
 
   file.seek(SD_searching_index * DATA_TAG_SIZE);
   int coincidencias = 0;
-  byte IDSD[DATA_TAG_SIZE];  // ID from the offline DB, doesnt include handshake bytes.
+  char IDSD[DATA_TAG_SIZE];  // ID from the offline DB, doesnt include handshake bytes.
   for (int i = 0; i < DATA_TAG_SIZE; i++, coincidencias++) {
     IDSD[i] = file.read();
     if (IDSD[i] == Comparedbuffer[i + handshake])
@@ -246,7 +246,7 @@ int ID_Comparator(int SD_searching_index, byte* Comparedbuffer, byte handshake) 
   return -2;  //General error.
 }
 
-int SD_BinSearch_EX(int startSDidxval, int endSDidxval, byte* Comparedbuffer, byte handshake) {  //used for fast finding.
+int SD_BinSearch_EX(int startSDidxval, int endSDidxval, char* Comparedbuffer, byte handshake) {  //used for fast finding.
   if (startSDidxval > endSDidxval) {
     return -1;  //not found
   }
@@ -265,7 +265,7 @@ int SD_BinSearch_EX(int startSDidxval, int endSDidxval, byte* Comparedbuffer, by
 
 // Returns element closest to target in arr[]----------------------------
 
-int SD_BinSearch_APROX(int ExistentIDs, byte* Comparedbuffer, byte handshake, bool& perfectMatch) {  //used for adding and deleting IDs
+int SD_BinSearch_APROX(int ExistentIDs, char* Comparedbuffer, byte handshake, bool& perfectMatch) {  //used for adding and deleting IDs
   perfectMatch = false;
 
   //left-side case
