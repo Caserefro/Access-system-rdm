@@ -15,12 +15,13 @@ bool def_scr_trig;
 bool Access_granted_scr_trig;
 bool Access_denied_scr_trig;
 bool def_scr_state;
-bool WifiAvailable;
-bool WifiAvailable_scr;
-bool button_trig = false;
 bool rdm_isr_trigger = false;
-bool FB_sync;
 bool perfectMatch;
+int makeRecord;
+bool AddMode;
+bool DelMode;
+int TimeRemaining;
+bool QRShowing;
 // rdm
 #include <SoftwareSerial.h>
 #include <arduino.h>
@@ -35,8 +36,7 @@ const int END_DATA = 32;    // ASCII space
 // rdm variables
 SoftwareSerial ssrfid(RX_PIN, TX_PIN);
 char reading_buffer[BUFFER_SIZE];
-char OfflineDB_Updater_buffer[DATA_TAG_SIZE];
-int buffer_index = 0;
+char OfflineDB_Updater_buffer[DATA_TAG_SIZE + 1];
 bool call_extract_tag = false;
 
 // OLED
@@ -55,36 +55,62 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 #include <SPIFFS.h>
 #define FORMAT_SPIFFS_IF_FAILED true
 
-//Wifi/time related
+//Wifi/time/Firebase related
 #include <time.h>
-#include <WiFi.h>
+#include <WiFiManager.h>
+#include <FirebaseESP32.h>
 #define PLACENAME "x103"
+
+//Provide the token generation process info.
+#include "addons/TokenHelper.h"
+//Provide the RTDB payload printing info and other helper functions.
+#include "addons/RTDBHelper.h"
+
+//Define Firebase Data object
+FirebaseData fbdo;
+FirebaseAuth auth;
+FirebaseConfig config;
+
+// Variable to save USER UID
+String uid;
+
+// Variables to save database paths
+String databasePath = "";
+String IDPath;
+String RecordsPath;
+FirebaseJson IDs_json;
+FirebaseJson Records_Json;
+WiFiManager wm;
+
 const char* ntpServer = "pool.ntp.org";
 const long gmtOffset_sec = -25200;
 const int daylightOffset_sec = 3600;
+struct tm timeinfo;
 char WebTimeHour[3];
 char WebTimeMinute[3];
 char WebTimeSecond[3];
-char WebDayofMonth[15];
-char WebYear[5];
-char WebWeekday[10];
-int LocalMilis;
-int TimeVerifier;
-String Localtime = "";
-String Weekdaystr, DayofMonthstr, Yearstr;
+int TimeatNTPsync = 0, LocalHour = 0, LocalMinute = 0;
+
+String MDYDate; //used for saving the date in MDY readable format 	Thu, Aug 23 2023  
+String DateBuffer; // Used the actual text message in Records "On " + MDYDate + "at " + String(WebTimeHour) ....
+String TodaysDateBuffer; // Used in Records Usual format 08/23/01 
+String HourBuffer; // Used for general Text Handling  
 
 //interruptions and miscellaneus
+TaskHandle_t  Task2;
 
-#define BUTTON_PIN1 17
-#define BUTTON_PIN2 23
-#define BUZZER_PIN 19
+#define BUTTON1_PIN 16
+#define BUTTON2_PIN 18
+#define BUTTON3_PIN 23
 
-bool button_trig1 = 0, button_trig2 = 0;
+bool Button1_Flag = 0, Button2_Flag = 0, Button3_Flag = 0, OneMinTimerFlag = 0;
+int OneDaytimerFlag = 1440;  //amount of minutes in a day
+int timeout = 120;
+unsigned long Button1_Time = 0, Button2_Time = 0, Button3_Time = 0;
+unsigned long Last_Button1_Time = 0, Last_Button2_Time = 0, Last_Button3_Time = 0;
+hw_timer_t* timer = NULL;
 
-unsigned long button_time1 = 0, button_time2 = 0;
-unsigned long last_button_time1 = 0, last_button_time2 = 0;
-
-int ExistentIDs;  // instance of existentids present fix
+int ExistentIDs;
 unsigned long isr_time = 0;
 unsigned long last_isr_time = 0;
 

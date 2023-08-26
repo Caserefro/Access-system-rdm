@@ -11,9 +11,6 @@
 void def_scr();                                                                                     //working? redo pending
 void Access_granted_scr();                                                                          //working? redo pending
 void Access_denied_scr();                                                                           //working? redo pending
-void IRAM_ATTR rdmISR();                                                                            //working
-void IRAM_ATTR button1isr();                                                                        //working
-void IRAM_ATTR button2isr();                                                                        //working
 void IsError(int error_code);                                                                       //working?
 void IDextracter(int mode);                                                                         //working
 int deleteFile(fs::FS& fs, const char* path);                                                       //working
@@ -22,9 +19,27 @@ int ID_Comparator(int SD_searching_index, byte* Comparedbuffer, byte handshake);
 int SD_BinSearch_EX(int startSDidxval, int endSDidxval, byte* Comparedbuffer, byte handshake);      //working
 int SD_BinSearch_APROX(int ExistentIDs, byte* Comparedbuffer, byte handshake, bool& perfectMatch);  //working
 int AddorDel_OfflineDB(bool mode);                                                                  //working
-int registermaker(int registercode);
-void getTime();
-String getLocalTime();
+int getTimeNTPsv();
+int Extractstrtime(int DesiredTime);
+int getLocalTimeandRecord(int mode);
+int getAnyDate(int NewDateDiffSec);
+void firebase_init();
+int initIDinFireBase(const char* IDInit);
+int UpdateIDFirebase(char* IDtoUpdate);
+int IsEmptyFirebase(const char* nodePath);
+int IsUpdaterbufferEmptyFirebase();
+int DelNodeFirebase(const char* nodePath);
+int SetRecordFirebase(int mode);
+int UpdateRecords();
+int DeleteOldRecords();
+int deleteFile(fs::FS& fs, const char* path);
+void readFile(fs::FS& fs, const char* path);
+void IRAM_ATTR Button1ISR();
+void IRAM_ATTR Button2ISR();
+void IRAM_ATTR Button3ISR();
+void IRAM_ATTR rdmISR();  //working
+void IRAM_ATTR onTimer();
+
 /* debug functions 
 void listDir(fs::FS& fs, const char* dirname, uint8_t levels)
 void readFile(fs::FS& fs, const char* path)
@@ -84,20 +99,6 @@ void IRAM_ATTR rdmISR() {  //INTERRUPTION AND ERROR HANDLING--------------------
   }
 }*/
 
-void IRAM_ATTR button1isr() {
-  button_time1 = millis();
-  if (button_time1 - last_button_time1 > 250) {
-    button_trig1 = true;
-    last_button_time1 = button_time1;
-  }
-}
-void IRAM_ATTR button2isr() {
-  button_time2 = millis();
-  if (button_time2 - last_button_time2 > 250) {
-    button_trig2 = true;
-    last_button_time2 = button_time2;
-  }
-}
 
 void IsError(int ResponseCode) {
   if (ResponseCode < 0) {
@@ -123,7 +124,7 @@ void IsError(int ResponseCode) {
 */
 
 void IDextracter(int mode) {
-  buffer_index = 0;
+  int buffer_index = 0;
   for (;;) {
     int ssvalue = ssrfid.read();
     if (ssvalue == -1)
@@ -437,59 +438,425 @@ int AddorDel_OfflineDB(bool mode) {  //add 1 del 0
   }
 }
 
-void getTime() {
-  struct tm timeinfo;
-  if (!getLocalTime(&timeinfo)) {
+int getTimeNTPsv() {
+  if (!getLocalTime(&timeinfo)) {  // get Local Time and getLocalTimeandRecord are NOT the same
     Serial.println("Failed to obtain time");
-    TimeVerifier--;
+    return -1;
+  }
+  TimeatNTPsync = millis();
+  return 1;
+}
+/* 0 for only updating the hour (used in onscreen clock)
+ 1 for normal record 2 for adding 3 for erasing (only with wifi)
+
+
+*/
+
+int Extractstrtime(int DesiredTime) {
+  char formattedTime[20];  // Temporary character array for formatted time
+  if (DesiredTime == 1) {
+    strftime(formattedTime, sizeof(formattedTime), "%a, %b %d %Y", &timeinfo);
+    MDYDate = formattedTime;
+    Serial.println(MDYDate);
+  }
+  if (DesiredTime == 2) {
+    strftime(formattedTime, sizeof(formattedTime), "%d-%m-%Y", &timeinfo);
+    TodaysDateBuffer = formattedTime;
+    Serial.println(TodaysDateBuffer);
+  }
+  if (DesiredTime == 3) {
+    strftime(formattedTime, sizeof(formattedTime), "%R", &timeinfo);
+    HourBuffer = formattedTime;
+    Serial.println(HourBuffer);
+  }
+  return 1;
+}
+
+int getLocalTimeandRecord(int mode) {
+  String StringIDbuffer;
+  if ((WiFi.status() != WL_CONNECTED) && (WiFi.status() != WL_IDLE_STATUS)) {  //no net available, going with offline estimate
+    Serial.println("no internet available at the time proceeding with offline time");
+    int TimeSinceLastSync = 0, Stime = 0;
+    TimeSinceLastSync = (millis() - TimeatNTPsync) / 1000;
+    Stime = timeinfo.tm_hour * 3600 + timeinfo.tm_min * 60 + timeinfo.tm_sec + TimeSinceLastSync;
+    if (Stime >= 3600) {
+      LocalHour = Stime / 3600;
+      Stime -= LocalHour * 3600;
+    }
+    if (Stime >= 60) {
+      LocalMinute = Stime / 60;
+      Stime -= LocalMinute * 60;
+    }
+    StringIDbuffer = "";
+    for (int i = 0; i < DATA_TAG_SIZE; i++) {
+      StringIDbuffer += char(reading_buffer[i + 2]);
+    }
+    if (mode == 1)
+      DateBuffer = String("On " + MDYDate + " at " + LocalHour + ":" + LocalMinute + " " + StringIDbuffer + " was granted access to " + PLACENAME + "\n");
+    WiFi.reconnect();
+    return 1;
+  } else {  //net available
+    Serial.println("internet available at the time proceeding with get to ntp server");
+    if (!getTimeNTPsv())
+      return -1;
+    char formattedTime[20];
+    Extractstrtime(1);
+    Extractstrtime(3);
+    switch (mode) {
+      case 0:  // date for oled panel
+        LocalHour = timeinfo.tm_hour;
+        LocalMinute = timeinfo.tm_min;
+        break;
+      case 1:  // The door just got open
+        StringIDbuffer = "";
+        for (int i = 0; i < DATA_TAG_SIZE; i++) {
+          StringIDbuffer += char(reading_buffer[i + 2]);
+        }
+        DateBuffer = String("On " + MDYDate + " at " + HourBuffer + " " + StringIDbuffer + " was granted access to " + PLACENAME "\n");
+        break;
+      case 2:  // card is added
+        StringIDbuffer = "";
+        for (int i = 0; i < DATA_TAG_SIZE; i++) {
+          StringIDbuffer += OfflineDB_Updater_buffer[i];
+        }
+        DateBuffer = String("On " + MDYDate + " at " + HourBuffer + " " + StringIDbuffer + " was erased from the database\n");
+        break;
+      case 3:  // card is erased
+        StringIDbuffer = "";
+        for (int i = 0; i < DATA_TAG_SIZE; i++) {
+          StringIDbuffer += OfflineDB_Updater_buffer[i];
+        }
+        DateBuffer = String("On " + MDYDate + " at " + HourBuffer + " " + StringIDbuffer + " was added to the database\n");
+        break;
+    }
+    return 2;
+  }
+}
+
+int getAnyDate(int NewDateDiffSec) {
+  if ((WiFi.status() != WL_CONNECTED) && (WiFi.status() != WL_IDLE_STATUS))
+    return -1;
+  if (!getTimeNTPsv())
+    return -1;
+  time_t unixTime = mktime(&timeinfo);
+  time_t NewUnixTime = unixTime - NewDateDiffSec;
+  struct tm* newTimeinfo = localtime(&NewUnixTime);
+  char formattedTime[20];
+  strftime(formattedTime, sizeof(formattedTime), "%D", newTimeinfo);
+  DateBuffer = formattedTime;
+  return 1;
+}
+
+void firebase_init() {
+  // Assign the api key (required)
+  config.api_key = API_KEY;
+
+  // Assign the user sign in credentials
+  auth.user.email = USER_EMAIL;
+  auth.user.password = USER_PASSWORD;
+
+  // Assign the RTDB URL (required)
+  config.database_url = DATABASE_URL;
+
+  Firebase.reconnectWiFi(true);
+  fbdo.setResponseSize(4096);
+
+  // Assign the callback function for the long running token generation task */
+  config.token_status_callback = tokenStatusCallback;  //see addons/TokenHelper.h
+
+  // Assign the maximum retry of token generation
+  config.max_token_generation_retry = 5;
+
+  // Initialize the library with the Firebase authen and config
+  Firebase.begin(&config, &auth);
+
+  // Getting the user UID might take a few seconds
+  Serial.println("Getting User UID");
+  while ((auth.token.uid) == "") {
+    ESP.restart();
+    Serial.print('.');
+    delay(1000);
+  }
+  // Print user UID
+  uid = auth.token.uid.c_str();
+  Serial.print("User UID: ");
+  Serial.println(uid);
+
+  // Update database path
+  databasePath = "/";
+  databasePath += PLACENAME;
+  IDPath = databasePath + "/IDs";
+  RecordsPath = databasePath + "/Records";
+}
+
+int initIDinFireBase(const char* IDInit) {
+  if ((WiFi.status() != WL_CONNECTED) && (WiFi.status() != WL_IDLE_STATUS))
+    return -3;
+  IDs_json.add("Nombre", "");             // updated in FB by admin
+  IDs_json.add("Numero_de_control", "");  // updated in FB by admin
+  IDs_json.add("ID_de_la_tarjeta", "");
+  IDs_json.add("Numero_de_telefono", "");  // updated in FB by admin
+
+  String jsonStr;
+  IDs_json.toString(jsonStr, true);
+  Serial.println(jsonStr);
+  if (!Firebase.ready())
+    return -2;
+  Serial.println((IDPath + "/" + String(IDInit).c_str()));
+  if (Firebase.setJSON(fbdo, (IDPath + "/" + String(IDInit)).c_str(), IDs_json)) {
+    Serial.println("PASSED");
+    Serial.println("PATH: " + fbdo.dataPath());
+    Serial.println("TYPE: " + fbdo.dataType());
+    Serial.println("ETag: " + fbdo.ETag());
+    Serial.print("VALUE: ");
+    printResult(fbdo);  //see addons/RTDBHelper.h
+    Serial.println("------------------------------------");
+    Serial.println();
+    IDs_json.clear();
+    return 1;
+  } else {
+    Serial.println("FAILED");
+    Serial.println("REASON: " + fbdo.errorReason());
+    Serial.println("------------------------------------");
+    Serial.println();
+    IDs_json.clear();
+    return -1;
+  }
+}
+
+int UpdateIDFirebase(char* IDtoUpdate) {  //use this after IsEmptyFirebase
+  if ((WiFi.status() != WL_CONNECTED) && (WiFi.status() != WL_IDLE_STATUS))
+    return -3;
+  if (!Firebase.ready())
+    return -2;
+  // Construct the desired path
+  String fullPath = IDPath + "/" + String(IDtoUpdate) + "/ID_de_la_tarjeta";
+  if (Firebase.setString(fbdo, fullPath.c_str(), OfflineDB_Updater_buffer)) {
+    Serial.println("PASSED");
+    Serial.println("PATH: " + fbdo.dataPath());
+    Serial.println("------------------------------------");
+    Serial.println();
+    return 1;
+  } else {
+    Serial.println("FAILED");
+    Serial.println("REASON: " + fbdo.errorReason());
+    Serial.println("------------------------------------");
+    Serial.println();
+    return -1;
+  }
+}
+
+int IsEmptyFirebase(const char* nodePath) {
+  if ((WiFi.status() != WL_CONNECTED) && (WiFi.status() != WL_IDLE_STATUS))
+    return -3;
+  if (!Firebase.ready())
+    return -2;
+  if (Firebase.getString(fbdo, nodePath)) {
+    if (fbdo.stringData() != "") {
+      Serial.println("PASSED");
+      Serial.println("PATH: " + fbdo.dataPath());
+      Serial.println("Value is not empty: " + fbdo.stringData());
+      Serial.println("------------------------------------");
+      Serial.println();
+      return 1;
+    } else {
+      // The value is empty
+      Serial.println("Value is empty.");
+      Serial.println("------------------------------------");
+      Serial.println();
+      return 0;
+    }
+  } else {
+    Serial.println("FAILED");
+    Serial.println("REASON: " + fbdo.errorReason());
+    Serial.println("------------------------------------");
+    Serial.println();
+    return -1;
+  }
+}
+
+int IsUpdaterbufferEmptyFirebase() {
+  if ((WiFi.status() != WL_CONNECTED) && (WiFi.status() != WL_IDLE_STATUS))
+    return -3;
+  if (!Firebase.ready())
+    return -2;
+  String BasePath = IDPath + "/" + OfflineDB_Updater_buffer;
+  String NCPath = BasePath + "/Numero_de_control";
+  String NamePath = BasePath + "/Nombre";
+  String TelPath = BasePath + "/Numero_de_telefono";
+  if (IsEmptyFirebase(NamePath.c_str()) && IsEmptyFirebase(NCPath.c_str()) && IsEmptyFirebase(TelPath.c_str())) {
+    return 1;
+  }
+  return 0;
+}
+
+int DelNodeFirebase(const char* nodePath) {
+  if ((WiFi.status() != WL_CONNECTED) && (WiFi.status() != WL_IDLE_STATUS))
+    return -3;
+  if (!Firebase.ready())
+    return -2;
+  if (Firebase.deleteNode(fbdo, nodePath)) {
+    Serial.println("Node deleted successfully");
+  } else {
+    Serial.println("Failed to delete node");
+  }
+}
+
+int SetRecordFirebase(int mode) {  //1 normal 2 sync
+  if ((WiFi.status() != WL_CONNECTED) && (WiFi.status() != WL_IDLE_STATUS)) {
+    File file = SPIFFS.open("/Records.txt", FILE_APPEND);
+    if (!file) {
+      Serial.println("- failed to open file for appending SetRecordFirebase");
+      return -14;  //failed to open file for appending
+    }
+    if (!getLocalTimeandRecord(1))
+      return -1;
+    file.print(DateBuffer);
+    file.close();
+    return -3;
+  }
+  if (!Firebase.ready())
+    return -2;
+  String SetRecordPath;
+  if (!getLocalTimeandRecord(mode))
+    return -1;
+  Extractstrtime(2);
+  Extractstrtime(3);
+  Records_Json.add("-", DateBuffer);
+  SetRecordPath = RecordsPath + "/" + TodaysDateBuffer + "/" + HourBuffer;
+  if (Firebase.setJSON(fbdo, SetRecordPath.c_str(), Records_Json)) {
+    Serial.println("PASSED");
+    Serial.println("PATH: " + fbdo.dataPath());
+    Serial.println("------------------------------------");
+    Serial.println();
+    Records_Json.clear();
+    return 1;
+  } else {
+    Serial.println("FAILED");
+    Serial.println("REASON: " + fbdo.errorReason());
+    Serial.println("------------------------------------");
+    Serial.println();
+    Records_Json.clear();
+    return -1;
+  }
+  return 1;
+}
+
+int UpdateRecords() {
+  if ((WiFi.status() != WL_CONNECTED) && (WiFi.status() != WL_IDLE_STATUS))
+    return -3;
+  if (!Firebase.ready())
+    return -2;
+  if (!SPIFFS.exists("/Records.txt"))
+    return 2;
+  String SetRecordPath;
+  int counter = 0;
+  //decrypt, create strings, send strings, until files empty, then delete file
+  File file = SPIFFS.open("/Records.txt", FILE_READ);
+  if (!file || file.isDirectory()) {
+    Serial.println("- failed to open file for reading Update records");
+    return -13;  //failed to open file for reading
+  }
+  if (file) {
+    Records_Json.clear();
+    char buffer[80];
+    while (file.available()) {
+      int bytesRead = file.readBytesUntil('\n', buffer, sizeof(buffer));
+      buffer[bytesRead] = '\0';
+      counter++;
+      Serial.println(counter);
+      Serial.println(buffer);
+      if (bytesRead > 0) {
+        if (!getLocalTimeandRecord(0))
+          return -1;
+        Extractstrtime(2);
+        Records_Json.add("-", buffer);
+        SetRecordPath = RecordsPath + "/" + TodaysDateBuffer + "/Offline/" + counter;
+        if (Firebase.setJSON(fbdo, SetRecordPath.c_str(), Records_Json)) {
+          Serial.println("PASSED");
+          Serial.println("PATH: " + fbdo.dataPath());
+          Serial.println("------------------------------------");
+          Serial.println();
+          Records_Json.clear();
+        } else {
+          Serial.println("FAILED");
+          Serial.println("REASON: " + fbdo.errorReason());
+          Serial.println("------------------------------------");
+          Serial.println();
+          Records_Json.clear();
+          return -1;
+        }
+      }
+    }
+  }
+  file.close();
+  deleteFile(SPIFFS, "/Records.txt");
+  return 1;
+}
+
+int DeleteOldRecords() {
+  String OldRecordsPath;
+  String ExactOldRecordsPath;
+  OldRecordsPath = RecordsPath;
+  getAnyDate(16 * 86400);
+  ExactOldRecordsPath = OldRecordsPath + "/" + DateBuffer;
+  DelNodeFirebase(OldRecordsPath.c_str());
+  getAnyDate(17 * 86400);
+  ExactOldRecordsPath = OldRecordsPath + "/" + DateBuffer;
+  DelNodeFirebase(OldRecordsPath.c_str());
+  getAnyDate(18 * 86400);
+  ExactOldRecordsPath = OldRecordsPath + "/" + DateBuffer;
+  DelNodeFirebase(OldRecordsPath.c_str());
+  ExactOldRecordsPath = OldRecordsPath + "/31-12-1969";
+  DelNodeFirebase(OldRecordsPath.c_str());
+  //add Del of buggy/wrong records
+}
+
+void readFile(fs::FS& fs, const char* path) {
+  Serial.printf("Reading file: %s\r\n", path);
+
+  File file = fs.open(path);
+  if (!file || file.isDirectory()) {
+    Serial.println("- failed to open file for reading");
+    file.close();
     return;
   }
-  strftime(WebYear, 5, "%B", &timeinfo);
-  strftime(WebDayofMonth, 15, "%d", &timeinfo);
-  strftime(WebWeekday, 10, "%A", &timeinfo);
-  strftime(WebTimeHour, 3, "%H", &timeinfo);
-  strftime(WebTimeMinute, 3, "%M", &timeinfo);
-  strftime(WebTimeSecond, 3, "%S", &timeinfo);
-  LocalMilis = millis();
-  TimeVerifier++;
-  for (int i = 0; i < 10; i++) {
-    Weekdaystr += WebWeekday[i];
+
+  Serial.println("- read from file:");
+  while (file.available()) {
+    Serial.write(file.read());
   }
-  for (int i = 0; i < 15; i++) {
-    DayofMonthstr += WebDayofMonth[i];
-  }
-  for (int i = 0; i < 5; i++) {
-    Yearstr += WebYear[i];
-  }
-  return;
+  file.close();
 }
 
-String getLocalTime() {  // Problems with network faults (looks like it gets stuck(kinda rare tho))
-  if (TimeVerifier < -3) {
-    //call for Internetavailable()?
-    return "no internet available at the time";
+void IRAM_ATTR Button1ISR() {
+  Button1_Time = millis();
+  if (Button1_Time - Last_Button1_Time > 250) {
+    Button1_Flag = true;
+    Last_Button1_Time = Button1_Time;
   }
-  if (TimeVerifier < 0) {
-    delay(100);
-    configTime(gmtOffset_sec, daylightOffset_sec, ntpServer);
-    getTime();
-  }
-  if (TimeVerifier < 0) {
-    return getLocalTime();
-  }
-
-  int WebtimeI = 0, Stime = 0, h = 0, m = 0;
-  WebtimeI = (millis() - LocalMilis) / 1000;
-  Stime = atoi(WebTimeHour) * 3600 + atoi(WebTimeMinute) * 60 + atoi(WebTimeSecond) + WebtimeI;
-  if (Stime >= 3600) {
-    h = Stime / 3600;
-    Stime -= h * 3600;
-  }
-  if (Stime >= 60) {
-    m = Stime / 60;
-    Stime -= m * 60;
-  }
-  return String(h) + ":" + String(m);
 }
+
+void IRAM_ATTR Button2ISR() {
+  Button2_Time = millis();
+  if (Button2_Time - Last_Button2_Time > 250) {
+    Button2_Flag = true;
+    Last_Button2_Time = Button2_Time;
+  }
+}
+
+void IRAM_ATTR Button3ISR() {
+  Button3_Time = millis();
+  if (Button3_Time - Last_Button3_Time > 250) {
+    Button3_Flag = true;
+    Last_Button3_Time = Button3_Time;
+  }
+}
+
+void IRAM_ATTR onTimer() {
+  OneMinTimerFlag = true;
+  OneDaytimerFlag--;
+}
+
 
 #endif
