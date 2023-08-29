@@ -35,11 +35,11 @@ void setup() {  //SETUP---------------------------------------------------------
     return;
   }
   bool wmres;
-  wmres = wm.autoConnect("AutoConnectAP");
+  wmres = wm.autoConnect("ConnectWIFI");
   if (!wmres) {
-    Serial.println("Failed to connect");
-    ESP.restart();
+    Serial.println("Failed to connect -- Wifi MANAGER SCREEN");
     // should open wm config then restart after the time out.
+    ESP.restart();
   } else {
     //if you get here you have connected to the WiFi
     Serial.println("connected	<(￣︶￣)>");
@@ -122,38 +122,40 @@ void loop() {
     Button2_Flag = false;
   }
   if (Button3_Flag) {
-    Serial.println("boton3");
-    AddMode = true;
-    TimeRemaining = 2;
-    Serial.println("Addin time");
-    if (AddMode == true) {
-      AddMode = false;
-      DelMode = true;
-      TimeRemaining = 2;
-      Serial.println("Deletin time");
-    }
     if (DelMode == true) {
       DelMode = false;
       TimeRemaining = 0;
-      Serial.println("Deletin time");
+    } else {
+      if (AddMode == true) {
+        AddMode = false;
+        DelMode = true;
+        TimeRemaining = 2;
+        Serial.println("Deletin time");
+      } else {
+        Serial.println("boton3");
+        AddMode = true;
+        TimeRemaining = 2;
+        Serial.println("Addin time");
+      }
     }
     Button3_Flag = false;
   }
 }
 
 
-//Thread#2: *****************************************************************************************************
+//Thread#2: **********************************************************************************
 void Thread2(void* pvParameters) {
   for (;;) {
     if (OneMinTimerFlag) {
       if (!getLocalTimeandRecord(0))
         continue;
-      if (QRShowing && random(10) > 4) {
+      if (QRShowing > 2) {
         Serial.print("This is a QR code");
+        QRShowing = 0;
         if (AddMode || DelMode)
           TimeRemaining--;
       } else {
-        if ((WiFi.status() != WL_CONNECTED) && (WiFi.status() != WL_IDLE_STATUS)) {
+        if ((WiFi.status() != WL_CONNECTED) && (WiFi.status() != WL_IDLE_STATUS)) {  // this is OLED defscreen
           Serial.print(LocalHour);
           Serial.print(":");
           Serial.print(LocalMinute);
@@ -161,7 +163,8 @@ void Thread2(void* pvParameters) {
         }
         Serial.println(HourBuffer);
         Serial.println(" Net available");  //  wifi logo
-        if (AddMode || DelMode) {
+        QRShowing++;
+        if (AddMode || DelMode) {  // this is MODIFIED OLED SCREEN
           Serial.print("Time remaining : ");
           Serial.print(TimeRemaining);
           TimeRemaining--;
@@ -174,7 +177,12 @@ void Thread2(void* pvParameters) {
       makeRecord = 0;
     }
     if ((AddMode || DelMode) && TimeRemaining < 0) {
-      Serial.println("\nWe add/parse here");
+      if (AddMode) {
+        Serial.println("ADD");
+      }else{
+        Serial.println("DEL ");
+      }
+      Serial.println("Exito en la operacion");
       AddMode = 0;
       DelMode = 0;
     }

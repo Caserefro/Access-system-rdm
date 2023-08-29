@@ -21,7 +21,8 @@ int makeRecord;
 bool AddMode;
 bool DelMode;
 int TimeRemaining;
-bool QRShowing;
+int QRShowing;
+
 // rdm
 #include <SoftwareSerial.h>
 #include <arduino.h>
