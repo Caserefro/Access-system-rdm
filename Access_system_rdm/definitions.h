@@ -11,18 +11,17 @@ and a general definitions.h file for global variables and library includes
 */
 
 // system FLAGS
-bool def_scr_trig;
-bool Access_granted_scr_trig;
-bool Access_denied_scr_trig;
-bool def_scr_state;
-bool rdm_isr_trigger = false;
-bool perfectMatch;
-int makeRecord;
-bool AddMode;
-bool DelMode;
-int TimeRemaining;
-int QRShowing;
-
+bool rdm_isr_trigger = 0;
+bool perfectMatch = 0;
+int makeRecord = 0;
+bool AddMode = 0;
+bool DelMode = 0;
+int TimeRemaining = 0;
+bool Firebase_Buffer_Obtained = 0;
+bool UpdateResult = 0;
+bool parsed = 0;
+int ButtonActiveTime = 0;
+int Button3TimesPressed  = 0;
 // rdm
 #include <SoftwareSerial.h>
 #include <arduino.h>
@@ -60,6 +59,7 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 #include <time.h>
 #include <WiFiManager.h>
 #include <FirebaseESP32.h>
+
 #define PLACENAME "x103"
 
 //Provide the token generation process info.
@@ -92,23 +92,24 @@ char WebTimeMinute[3];
 char WebTimeSecond[3];
 int TimeatNTPsync = 0, LocalHour = 0, LocalMinute = 0;
 
-String MDYDate; //used for saving the date in MDY readable format 	Thu, Aug 23 2023  
-String DateBuffer; // Used the actual text message in Records "On " + MDYDate + "at " + String(WebTimeHour) ....
-String TodaysDateBuffer; // Used in Records Usual format 08/23/01 
-String HourBuffer; // Used for general Text Handling  
+String MDYDate;           //used for saving the date in MDY readable format 	Thu, Aug 23 2023
+String DateBuffer;        // Used the actual text message in Records "On " + MDYDate + "at " + String(WebTimeHour) ....
+String TodaysDateBuffer;  // Used in Records Usual format 08/23/01
+String HourBuffer;        // Used for general Text Handling
 
 //interruptions and miscellaneus
-TaskHandle_t  Task2;
+TaskHandle_t Task2;
 
-#define BUTTON1_PIN 16
-#define BUTTON2_PIN 18
-#define BUTTON3_PIN 23
+#define BUTTON1_PIN 32
+#define BUTTON2_PIN 23
+#define BUTTON3_PIN 25
 
-bool Button1_Flag = 0, Button2_Flag = 0, Button3_Flag = 0, OneMinTimerFlag = 0;
+volatile bool Button1_Flag = 0, Button2_Flag = 0, Button3_Flag = 0;
+bool OneMinTimerFlag = 0;
 int OneDaytimerFlag = 1440;  //amount of minutes in a day
 int timeout = 120;
-unsigned long Button1_Time = 0, Button2_Time = 0, Button3_Time = 0;
-unsigned long Last_Button1_Time = 0, Last_Button2_Time = 0, Last_Button3_Time = 0;
+volatile unsigned long Button1_Time = 0, Button2_Time = 0, Button3_Time = 0;
+volatile unsigned long Last_Button1_Time = 0, Last_Button2_Time = 0, Last_Button3_Time = 0;
 hw_timer_t* timer = NULL;
 
 int ExistentIDs;

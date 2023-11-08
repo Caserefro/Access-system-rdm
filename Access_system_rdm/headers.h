@@ -12,11 +12,11 @@ void def_scr();                                                                 
 void Access_granted_scr();                                                                          //working? redo pending
 void Access_denied_scr();                                                                           //working? redo pending
 void IsError(int error_code);                                                                       //working?
-void IDextracter(int mode);                                                                         //working
+void IDextracter();                                                                                 //working
 int deleteFile(fs::FS& fs, const char* path);                                                       //working
 int IDs_in_database();                                                                              //working
 int ID_Comparator(int SD_searching_index, byte* Comparedbuffer, byte handshake);                    //working
-int SD_BinSearch_EX(int startSDidxval, int endSDidxval, byte* Comparedbuffer, byte handshake);      //working
+int SD_BinSearch_EX(int startSDidxval, int endSDidxval, char* Comparedbuffer, byte handshake);      //working
 int SD_BinSearch_APROX(int ExistentIDs, byte* Comparedbuffer, byte handshake, bool& perfectMatch);  //working
 int AddorDel_OfflineDB(bool mode);                                                                  //working
 int getTimeNTPsv();
@@ -40,30 +40,35 @@ void IRAM_ATTR Button3ISR();
 void IRAM_ATTR rdmISR();  //working
 void IRAM_ATTR onTimer();
 
-/* debug functions 
-void listDir(fs::FS& fs, const char* dirname, uint8_t levels)
-void readFile(fs::FS& fs, const char* path)
-*/
-//Prototypes--END----------------------------
+
+void listDir(fs::FS& fs, const char* dirname, uint8_t levels);
+void readFile(fs::FS& fs, const char* path);
 
 void def_scr() {  //default screen, may become an animation, but idk
-  if (def_scr_state)
-    return;
+  getLocalTimeandRecord(0);
+  Extractstrtime(3);
   display.clearDisplay();
-  display.drawBitmap(2, 0, epd_bitmap_Escanee_tarjeta, 124, 15, SSD1306_WHITE);
-  display.drawBitmap(20, 19, epd_bitmap_Logosbmp, 88, 41, SSD1306_WHITE);
+  display.drawBitmap(2, 0, epd_bitmap_Escanee_una_tarjeta, 124, 15, SSD1306_WHITE);
+  display.drawBitmap(3, 19, epd_bitmap_Logos, 84, 41, SSD1306_WHITE);
+  display.setCursor(87, 22);
+  if ((WiFi.status() != WL_CONNECTED) && (WiFi.status() != WL_IDLE_STATUS)) {
+    // Print your text
+    display.print(LocalHour);
+    display.print(":");
+    display.print(LocalMinute);
+    display.drawBitmap(91, 36, epd_bitmap_No_wifi, 25, 21, SSD1306_WHITE);
+  } else {
+    display.drawBitmap(91, 36, epd_bitmap_Wifi, 25, 20, SSD1306_WHITE);
+    display.print(HourBuffer);
+  }
   display.display();
-  def_scr_state = 1;
-  rdm_isr_trigger = false;
-  ssrfid.flush();
 }
 
 void Access_granted_scr() {
   //  tone(BUZZER_PIN, 1200, 175);
-  def_scr_state = 0;
   display.clearDisplay();
-  display.drawBitmap(2, 0, epd_bitmap_Access_granted, 124, 15, SSD1306_WHITE);
-  display.drawBitmap(8, 23, epd_bitmap_Tiempo_restante, 111, 27, SSD1306_WHITE);
+  display.drawBitmap(2, 0, epd_bitmap_Acceso_concedido, 124, 15, SSD1306_WHITE);
+  display.drawBitmap(8, 23, epd_bitmap_Tiempo_restante_acceso_concedido, 111, 27, SSD1306_WHITE);
   for (int progress = 0; progress < 20; progress++) {
     display.fillRect(10, 36, map(progress, 0, 20, 0, 107), 12, SSD1306_WHITE);
     if (progress < 20) {
@@ -71,19 +76,97 @@ void Access_granted_scr() {
       display.display();
     }
   }
-  rdm_isr_trigger = false;
   ssrfid.flush();
 }
 
 void Access_denied_scr() {
   //  tone(BUZZER_PIN, 1200, 85);
   //  tone(BUZZER_PIN, 750, 85);
-  def_scr_state = 0;
   display.clearDisplay();
-  display.drawBitmap(2, 0, epd_bitmap_Access_denied, 124, 15, SSD1306_WHITE);
-  display.drawBitmap(20, 19, epd_bitmap_Logosbmp, 88, 41, SSD1306_WHITE);
+  delay(1000);
+  display.drawBitmap(2, 0, epd_bitmap_Acceso_denegado, 124, 15, SSD1306_WHITE);
+  display.drawBitmap(3, 19, epd_bitmap_Logos, 84, 41, SSD1306_WHITE);
+  display.drawBitmap(89, 21, epd_bitmap_X, 35, 35, SSD1306_WHITE);
+  display.display();
+  ssrfid.flush();
+}
+
+void Modo_Agregar_IDscr() {
+  //  tone(BUZZER_PIN, 1200, 85);
+  //  tone(BUZZER_PIN, 750, 85);
+  display.clearDisplay();
+  display.drawBitmap(2, 0, epd_bitmap_Modo_agregar, 124, 15, SSD1306_WHITE);
+  display.drawBitmap(13, 19, epd_bitmap_La_sig_tarjeta, 102, 9, SSD1306_WHITE);
+  display.drawBitmap(18, 30, epd_bitmap_sera_a_adida, 91, 13, SSD1306_WHITE);
+  display.drawBitmap(27, 48, epd_bitmap_A_firebase, 75, 9, SSD1306_WHITE);
   display.display();
 }
+
+void Modo_Eliminar_IDscr() {
+  //  tone(BUZZER_PIN, 1200, 85);
+  //  tone(BUZZER_PIN, 750, 85);
+  display.clearDisplay();
+  display.drawBitmap(2, 0, epd_bitmap_Modo_eliminar_ID, 124, 15, SSD1306_WHITE);
+  display.drawBitmap(13, 19, epd_bitmap_La_sig_tarjeta, 102, 9, SSD1306_WHITE);
+  display.drawBitmap(11, 34, epd_bitmap_sera_eliminada, 106, 9, SSD1306_WHITE);
+  display.drawBitmap(23, 48, epd_bitmap_de_firebase, 81, 9, SSD1306_WHITE);
+  display.display();
+}
+
+void Modo_Agregar_ID_Timescr() {
+  //  tone(BUZZER_PIN, 1200, 85);
+  //  tone(BUZZER_PIN, 750, 85);
+  display.clearDisplay();
+  display.drawBitmap(2, 0, epd_bitmap_Modo_agregar, 124, 15, SSD1306_WHITE);
+  display.drawBitmap(9, 25, epd_bitmap_Tiempo_restante, 112, 9, SSD1306_WHITE);
+  display.setCursor(49, 33);
+  display.print(TimeRemaining);
+  display.print("MIN");
+  display.setCursor(32, 47);
+  display.print(OfflineDB_Updater_buffer);
+  display.display();
+}
+
+void Modo_Eliminar_ID_Timescr() {
+  //  tone(BUZZER_PIN, 1200, 85);
+  //  tone(BUZZER_PIN, 750, 85);
+  display.clearDisplay();
+  display.drawBitmap(2, 0, epd_bitmap_Modo_eliminar_ID, 124, 15, SSD1306_WHITE);
+  display.drawBitmap(8, 18, epd_bitmap_Tiempo_restante, 112, 9, SSD1306_WHITE);
+  display.setCursor(49, 33);
+  display.print(TimeRemaining);
+  display.print("MIN");
+  display.setCursor(32, 47);
+  display.print(OfflineDB_Updater_buffer);
+  display.display();
+}
+
+void Operacionscr(int mode) {
+  //  tone(BUZZER_PIN, 1200, 85);
+  //  tone(BUZZER_PIN, 750, 85);
+  display.clearDisplay();
+  if (mode == 1)
+    display.drawBitmap(27, 11, epd_bitmap_Operacion_realizada_con_exito, 76, 40, SSD1306_WHITE);
+  else
+    display.drawBitmap(27, 11, epd_bitmap_Operacion_realizada_sin_exito, 76, 40, SSD1306_WHITE);
+  //tiempo restante
+  display.display();
+}
+
+void Startupscr() {
+  display.clearDisplay();
+  display.drawBitmap(16, 14, epd_bitmap_Itver, 96, 35, SSD1306_WHITE);
+  display.display();
+}
+
+void WifiManagerscr() {
+  display.clearDisplay();
+  display.drawBitmap(2, 0, epd_bitmap_Se_requiere_Wifi, 124, 15, SSD1306_WHITE);
+  display.drawBitmap(7, 23, epd_bitmap_Conectese_a, 86, 9, SSD1306_WHITE);
+  display.drawBitmap(8, 40, epd_bitmap_ConnectWifi, 84, 9, SSD1306_WHITE);
+  display.display();
+}
+
 
 void IRAM_ATTR rdmISR() {  //INTERRUPTION AND ERROR HANDLING---------------------------------------------------------------
   rdm_isr_trigger = true;
@@ -123,7 +206,7 @@ void IsError(int ResponseCode) {
   -400 to -500 are for web/red error
 */
 
-void IDextracter(int mode) {
+void IDextracter() {
   int buffer_index = 0;
   for (;;) {
     int ssvalue = ssrfid.read();
@@ -135,13 +218,32 @@ void IDextracter(int mode) {
     if (ssvalue == END_DATA) {
       rdm_isr_trigger = false;
       buffer_index = 0;
-      if (mode == 1) {
-        for (int i = 2; i < 10; i++)
-          reading_buffer[i - 2] = OfflineDB_Updater_buffer[i];
-      }
-      return;
+      break;
     }
   }
+  if (AddMode || DelMode) {
+    for (int i = 0; i < 8; i++)
+      OfflineDB_Updater_buffer[i] = reading_buffer[i + 2];
+    for (int i = 0; i < 8; i++)
+      Serial.print(OfflineDB_Updater_buffer[i]);
+    if (AddMode && (SD_BinSearch_EX(0, ExistentIDs, reading_buffer, 2) > 0)) {
+      Operacionscr(0);
+      return;
+    }
+    bool allAlphanumeric = true;
+    for (int i = 0; i < strlen(OfflineDB_Updater_buffer); i++) {
+      if (!isAlphaNumeric(OfflineDB_Updater_buffer[i])) {
+        allAlphanumeric = false;
+        break;
+      }
+    }
+    if (allAlphanumeric) {
+      Firebase_Buffer_Obtained = true;
+      TimeRemaining = 2;
+    }
+    return;
+  }
+  return;
 }
 
 /*--------------------------------------------------------- DEBUG
@@ -658,13 +760,13 @@ int IsEmptyFirebase(const char* nodePath) {
       Serial.println("Value is not empty: " + fbdo.stringData());
       Serial.println("------------------------------------");
       Serial.println();
-      return 1;
+      return 0;
     } else {
       // The value is empty
       Serial.println("Value is empty.");
       Serial.println("------------------------------------");
       Serial.println();
-      return 0;
+      return 1;
     }
   } else {
     Serial.println("FAILED");
