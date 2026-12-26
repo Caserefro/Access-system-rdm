@@ -1,11 +1,11 @@
-#ifndef headers.h
-#define headers_h
+#ifndef HEADERS_H
+#define HEADERS_H
 /*
   ACCESS SYSTEM, TECNM ITV CPA 2023.
 */
-#include "C:\Users\caser\Documents\GitHub\Access-system-rdm\Access_system_rdm\definitions.h"
-#include "C:\Users\caser\Documents\GitHub\Access-system-rdm\Access_system_rdm\bitmaps.h"
-#include "C:\Users\caser\Documents\GitHub\Access-system-rdm\Access_system_rdm\Credentials.h"
+#include "definitions.h"
+#include "bitmaps.h"
+#include "Credentials.h"
 
 //Prototypes----------------------------
 void def_scr();                                                                                     //working? redo pending
@@ -902,16 +902,16 @@ int DeleteOldRecords() {
   OldRecordsPath = RecordsPath;
   getAnyDate(16 * 86400);
   ExactOldRecordsPath = OldRecordsPath + "/" + DateBuffer;
-  DelNodeFirebase(OldRecordsPath.c_str());
+  DelNodeFirebase(ExactOldRecordsPath.c_str());
   getAnyDate(17 * 86400);
   ExactOldRecordsPath = OldRecordsPath + "/" + DateBuffer;
-  DelNodeFirebase(OldRecordsPath.c_str());
+  DelNodeFirebase(ExactOldRecordsPath.c_str());
   getAnyDate(18 * 86400);
   ExactOldRecordsPath = OldRecordsPath + "/" + DateBuffer;
-  DelNodeFirebase(OldRecordsPath.c_str());
+  DelNodeFirebase(ExactOldRecordsPath.c_str());
   ExactOldRecordsPath = OldRecordsPath + "/31-12-1969";
-  DelNodeFirebase(OldRecordsPath.c_str());
-  //add Del of buggy/wrong records
+  DelNodeFirebase(ExactOldRecordsPath.c_str());
+  return 1;
 }
 
 void readFile(fs::FS& fs, const char* path) {

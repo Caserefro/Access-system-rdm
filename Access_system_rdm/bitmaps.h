@@ -1,5 +1,5 @@
-#ifndef bitmaps.h
-#define bitmaps_h
+#ifndef BITMAPS_H
+#define BITMAPS_H
 
 //Bitmaps used for UI
 // 'Escanee_tarjeta', 124x15px

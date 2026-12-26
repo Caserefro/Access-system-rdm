@@ -1,4 +1,4 @@
-#include "C:\Users\caser\Documents\GitHub\Access-system-rdm\Access_system_rdm\headers.h"
+#include "headers.h"
 
 void setup() {  //SETUP---------------------------------------------------------------------------------
   Serial.begin(115200);
@@ -11,7 +11,7 @@ void setup() {  //SETUP---------------------------------------------------------
   attachInterrupt(BUTTON2_PIN, Button2ISR, FALLING);
   attachInterrupt(BUTTON3_PIN, Button3ISR, FALLING);
   //pinMode(BUZZER_PIN, OUTPUT);
-  OfflineDB_Updater_buffer[9] = '\0';  //not so smart fix
+  OfflineDB_Updater_buffer[DATA_TAG_SIZE] = '\0';
   if (!display.begin(SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS)) {
     Serial.println(F("SSD1306 allocation failed"));
     IsError(-101);

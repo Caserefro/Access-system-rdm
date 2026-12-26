@@ -1,5 +1,5 @@
-#ifndef definitions.h
-#define definitions_h
+#ifndef DEFINITIONS_H
+#define DEFINITIONS_H
 /*
   ACCESS SYSTEM, TECNM ITV CPA 2023.\
 
